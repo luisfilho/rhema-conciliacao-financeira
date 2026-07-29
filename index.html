@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bater Caixa · Rhema</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --ink:#152229; --ink-soft:#4A5C64; --paper:#F6F4EE; --panel:#FFFFFF; --line:#DCD6C8;
+    --teal:#1F6F5C; --teal-soft:#E4F0EB;
+    --amber:#B4650A; --amber-soft:#FBF0DF;
+    --rose:#A73B44; --rose-soft:#F8E9E7;
+    --gray:#8A8578; --gray-soft:#ECE9E0;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:'Inter',sans-serif;-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:1080px;margin:0 auto;padding:36px 20px 90px;}
+  header.top{border-bottom:2px solid var(--ink);padding-bottom:18px;margin-bottom:28px;}
+  .eyebrow{font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--teal);margin:0 0 6px;}
+  h1{font-family:'Space Grotesk',sans-serif;font-size:30px;margin:0 0 6px;font-weight:700;}
+  header.top p{margin:0;color:var(--ink-soft);font-size:14.5px;max-width:64ch;}
+
+  .upload-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px;}
+  @media (max-width:640px){.upload-grid{grid-template-columns:1fr;}}
+  .drop{background:var(--panel);border:1.5px dashed var(--line);border-radius:10px;padding:20px;transition:border-color .15s;}
+  .drop.filled{border-style:solid;border-color:var(--teal);}
+  .drop .tag{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px;}
+  .drop .label{font-weight:600;font-size:15px;margin-bottom:10px;}
+  .drop input[type=file]{font-family:'Inter',sans-serif;font-size:13px;width:100%;}
+  .drop .status{margin-top:10px;font-size:13px;color:var(--teal);font-weight:500;min-height:18px;}
+  .drop .status.err{color:var(--rose);}
+
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:26px;}
+  .toolbar button, .toolbar label.filebtn{
+    font-family:'IBM Plex Mono',monospace;font-size:12px;background:var(--panel);border:1px solid var(--line);
+    color:var(--ink-soft);border-radius:6px;padding:8px 12px;cursor:pointer;
+  }
+  .toolbar button:hover, .toolbar label.filebtn:hover{border-color:var(--ink);color:var(--ink);}
+  .toolbar input[type=file]{display:none;}
+  .toolbar .spacer{flex:1;}
+  .toolbar .savedhint{font-size:12px;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;}
+
+  #errbox{display:none;background:var(--rose-soft);border:1px solid var(--rose);color:var(--rose);padding:12px 16px;border-radius:8px;font-size:13.5px;margin-bottom:20px;}
+  #results{display:none;}
+
+  .summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:26px;}
+  @media (max-width:720px){.summary{grid-template-columns:repeat(2,1fr);}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;}
+  .card .n{font-family:'Space Grotesk',sans-serif;font-size:24px;font-weight:700;}
+  .card .l{font-size:12px;color:var(--ink-soft);margin-top:2px;}
+  .card.teal .n{color:var(--teal);} .card.rose .n{color:var(--rose);} .card.gray .n{color:var(--gray);}
+
+  section.block{margin-bottom:28px;}
+  .block-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px;}
+  .block-head h2{font-family:'Space Grotesk',sans-serif;font-size:18px;margin:0;font-weight:600;}
+  .block-head .sub{font-size:12.5px;color:var(--ink-soft);}
+
+  table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;}
+  thead th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);padding:9px 12px;border-bottom:1px solid var(--line);font-weight:600;}
+  tbody td{padding:9px 12px;font-size:13.5px;border-bottom:1px solid var(--line);vertical-align:top;}
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr.row-found{background:var(--teal-soft);}
+  tbody tr.row-missing{background:var(--rose-soft);}
+  td.val{font-family:'IBM Plex Mono',monospace;text-align:right;white-space:nowrap;}
+  td.val.pos{color:var(--teal);} td.val.neg{color:var(--rose);}
+  td.date{font-family:'IBM Plex Mono',monospace;white-space:nowrap;color:var(--ink-soft);}
+  .pill{display:inline-block;font-family:'IBM Plex Mono',monospace;font-size:11px;padding:3px 9px;border-radius:20px;white-space:nowrap;}
+  .pill.pending{background:var(--gray-soft);color:var(--gray);}
+  .pill.found{background:var(--teal-soft);color:var(--teal);}
+  .pill.missing{background:var(--rose-soft);color:var(--rose);}
+  .linked-desc{font-size:12px;color:var(--ink-soft);margin-top:3px;}
+  .row-actions{display:flex;gap:6px;flex-wrap:wrap;}
+  .row-actions button{
+    font-family:'IBM Plex Mono',monospace;font-size:11px;border-radius:6px;padding:5px 9px;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--ink-soft);
+  }
+  .row-actions button:hover{border-color:var(--ink);color:var(--ink);}
+  .row-actions button.primary{border-color:var(--teal);color:var(--teal);}
+  .row-actions button.danger{border-color:var(--rose);color:var(--rose);}
+
+  /* link panel (modal) */
+  #overlay-bg{display:none;position:fixed;inset:0;background:rgba(21,34,41,.45);z-index:50;}
+  #linkPanel{
+    display:none;position:fixed;z-index:51;top:6%;left:50%;transform:translateX(-50%);
+    width:min(640px,92vw);max-height:86vh;overflow:auto;background:var(--panel);border-radius:12px;border:1px solid var(--line);
+    box-shadow:0 20px 50px rgba(0,0,0,.25);padding:20px;
+  }
+  #linkPanel h3{font-family:'Space Grotesk',sans-serif;margin:0 0 4px;font-size:17px;}
+  #linkPanel .target{font-size:13px;color:var(--ink-soft);margin-bottom:14px;}
+  #linkPanel input[type=text]{
+    width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:7px;font-family:'Inter',sans-serif;font-size:13.5px;margin-bottom:10px;
+  }
+  .cand-list{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:8px;}
+  .cand-row{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:13px;}
+  .cand-row:last-child{border-bottom:none;}
+  .cand-row .cdesc{flex:1;}
+  .cand-row .cdate{font-family:'IBM Plex Mono',monospace;color:var(--ink-soft);white-space:nowrap;}
+  .cand-row .cval{font-family:'IBM Plex Mono',monospace;white-space:nowrap;width:90px;text-align:right;}
+  .cand-row.used{opacity:.4;}
+  .sumline{display:flex;justify-content:space-between;align-items:center;margin:12px 0;font-family:'IBM Plex Mono',monospace;font-size:13px;}
+  .sumline .match{color:var(--teal);font-weight:600;}
+  .sumline .nomatch{color:var(--amber);font-weight:600;}
+  #linkPanel .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:8px;}
+  #linkPanel .actions button{
+    font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:13.5px;border-radius:7px;padding:9px 16px;cursor:pointer;border:none;
+  }
+  #linkPanel .actions .confirm{background:var(--ink);color:var(--paper);}
+  #linkPanel .actions .confirm:disabled{opacity:.35;cursor:not-allowed;}
+  #linkPanel .actions .cancel{background:var(--gray-soft);color:var(--ink-soft);}
+
+  details.matched-details{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0;}
+  details.matched-details summary{cursor:pointer;padding:12px 16px;font-size:13.5px;font-weight:600;color:var(--ink-soft);list-style:none;}
+  details.matched-details summary::-webkit-details-marker{display:none;}
+  details.matched-details summary:before{content:"▸ ";}
+  details.matched-details[open] summary:before{content:"▾ ";}
+
+  /* pdf viewer with highlights */
+  #pdfPages{display:flex;flex-direction:column;align-items:center;gap:14px;background:var(--gray-soft);padding:18px;border-radius:10px;}
+  .pdf-page{position:relative;box-shadow:0 4px 16px rgba(0,0,0,.12);background:#fff;}
+  .pdf-page canvas{display:block;}
+  .pdf-highlight{position:absolute;border-radius:3px;cursor:pointer;transition:opacity .1s;}
+  .pdf-highlight.status-pending{background:rgba(180,101,10,0);border:1px dashed rgba(138,133,120,.5);}
+  .pdf-highlight.status-found{background:rgba(31,111,92,.28);}
+  .pdf-highlight.status-missing{background:rgba(167,59,68,.28);}
+  .pdf-highlight:hover{outline:2px solid var(--ink);}
+
+  .empty-note{font-size:13px;color:var(--ink-soft);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px;}
+  .cloud-panel{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:20px;}
+  .cloud-panel h2{font-family:'Space Grotesk',sans-serif;font-size:16px;margin:0 0 4px;}
+  .cloud-panel p{font-size:13px;color:var(--ink-soft);margin:0;}
+  .auth-form{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
+  .auth-form input{width:190px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;font:13px 'Inter',sans-serif;}
+  .auth-form button{padding:8px 12px;border:1px solid var(--ink);border-radius:6px;background:var(--ink);color:#fff;font:600 12px 'Inter',sans-serif;cursor:pointer;}
+  .auth-form button.secondary{background:var(--panel);color:var(--ink);}
+  .cloud-state{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--teal);margin-top:6px;}
+  @media (max-width:760px){.cloud-panel{grid-template-columns:1fr}.auth-form{justify-content:flex-start}.auth-form input{width:100%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <p class="eyebrow">Rhema · Tesouraria</p>
+    <h1>Bater Caixa</h1>
+    <p>Lê o fluxo de caixa do Rhema e o extrato do PagSeguro, e deixa você validar manualmente cada lançamento — marcando de verde o que já achou correspondência e de vermelho o que ainda falta lançar. Nada é decidido automaticamente. Tudo roda no seu navegador, nenhum arquivo sai da sua máquina, e seu progresso fica salvo para continuar depois.</p>
+  </header>
+
+  <section class="cloud-panel">
+    <div>
+      <h2>Histórico sincronizado</h2>
+      <p>Entre para salvar e continuar as conciliações em qualquer computador.</p>
+      <div class="cloud-state" id="cloudState">Verificando acesso...</div>
+    </div>
+    <div class="auth-form" id="authForm">
+      <input type="email" id="authEmail" placeholder="Seu e-mail" autocomplete="email">
+      <input type="password" id="authPassword" placeholder="Sua senha" autocomplete="current-password">
+      <button id="btnLogin">Entrar</button>
+      <button class="secondary" id="btnSignup">Criar acesso</button>
+    </div>
+    <div class="auth-form" id="userPanel" style="display:none">
+      <span id="userEmail"></span>
+      <button class="secondary" id="btnLogout">Sair</button>
+    </div>
+  </section>
+
+  <section class="block">
+    <details class="matched-details">
+      <summary>Histórico de conciliações</summary>
+      <div id="historyWrap" style="margin-top:12px;"></div>
+    </details>
+  </section>
+
+  <div class="upload-grid">
+    <div class="drop" id="dropRhema">
+      <div class="tag">Sistema do Rhema</div>
+      <div class="label">Fluxo de caixa (.xls / .xlsx / .csv)</div>
+      <input type="file" id="fileRhema" accept=".xls,.xlsx,.csv,.html">
+      <div class="status" id="statusRhema"></div>
+    </div>
+    <div class="drop" id="dropPag">
+      <div class="tag">Banco</div>
+      <div class="label">Extrato do PagSeguro (.pdf)</div>
+      <input type="file" id="filePag" accept="application/pdf">
+      <div class="status" id="statusPag"></div>
+    </div>
+  </div>
+
+  <div id="errbox"></div>
+
+  <div id="results">
+    <div class="toolbar">
+      <span class="savedhint" id="savedHint"></span>
+      <div class="spacer"></div>
+      <button id="btnExport">Exportar progresso (.json)</button>
+      <label class="filebtn">Importar progresso<input type="file" id="btnImport" accept="application/json"></label>
+      <button id="btnReset">Limpar tudo</button>
+    </div>
+
+    <div class="summary" id="summaryCards"></div>
+
+    <section class="block">
+      <div class="block-head">
+        <h2>Lançamentos do extrato PagSeguro</h2>
+        <span class="sub" id="progressSub"></span>
+      </div>
+      <p class="sub" style="margin:-4px 0 10px;">Clique em "Vincular" para achar o lançamento correspondente no Rhema (pode escolher mais de um, quando um Pix cobre duas parcelas). Se não achar, marque como "Falta lançar".</p>
+      <div id="pagWrap"></div>
+    </section>
+
+    <section class="block">
+      <details class="matched-details" open>
+        <summary id="pdfSummary">Ver extrato em PDF, marcado por cor</summary>
+        <div id="pdfPages" style="margin-top:12px;"></div>
+      </details>
+    </section>
+
+    <section class="block">
+      <details class="matched-details">
+        <summary id="rhemaSummary">Ver lançamentos "PAGSEGURO" do Rhema</summary>
+        <div id="rhemaWrap" style="margin-top:0;"></div>
+      </details>
+    </section>
+  </div>
+
+</div>
+
+<div id="overlay-bg"></div>
+<div id="linkPanel">
+  <h3>Vincular lançamento</h3>
+  <div class="target" id="linkTarget"></div>
+  <input type="text" id="linkSearch" placeholder="Buscar por nome/descrição no Rhema...">
+  <div class="sumline">
+    <span>Selecionado: <span id="sumSelected">R$ 0,00</span></span>
+    <span id="sumStatus"></span>
+  </div>
+  <div class="cand-list" id="candList"></div>
+  <div class="actions">
+    <button class="cancel" id="btnCancelLink">Cancelar</button>
+    <button class="confirm" id="btnConfirmLink" disabled>Confirmar vínculo</button>
+  </div>
+</div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+const SUPABASE_URL = 'https://rwdoeihkwkneeyqshpiz.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_JtUuVJ285zarqXnbooHDLA_0Axu2j0r';
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let cloudUser = null;
+let cloudHistory = [];
+let cloudSaveTimer = null;
+
+let rhema = [];      // {id, date, desc, caixa, value, linkedToPag}
+let pag = [];         // {id, date, desc, value, page, rect:{x0,y0,x1,y1}, status, linked:[rhemaIds]}
+let pagPdfFile = null;
+let storageKey = null;
+let linkingPagId = null;
+let selectedRhemaIds = new Set();
+
+const fileRhema = document.getElementById('fileRhema');
+const filePag = document.getElementById('filePag');
+const statusRhema = document.getElementById('statusRhema');
+const statusPag = document.getElementById('statusPag');
+const errbox = document.getElementById('errbox');
+
+function showErr(msg){ errbox.textContent = msg; errbox.style.display='block'; }
+function clearErr(){ errbox.style.display='none'; errbox.textContent=''; }
+
+function fmtBRL(v){
+  const s = Math.abs(v).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
+  return (v<0?'-R$ ':'R$ ') + s;
+}
+function parseBRLNumber(str){
+  let s = String(str).trim();
+  const neg = s.indexOf('-') !== -1;
+  s = s.replace(/[^\d.,]/g,'');
+  s = s.replace(/\./g,'').replace(',', '.');
+  let v = parseFloat(s);
+  if (isNaN(v)) return null;
+  if (neg) v = -Math.abs(v);
+  return v;
+}
+function ddmmyyyyToDate(str){ const [d,m,y]=str.split('/').map(Number); return new Date(y,m-1,d); }
+function dateDiffDays(a,b){ return Math.round((ddmmyyyyToDate(a)-ddmmyyyyToDate(b))/86400000); }
+function fp(e){ return e.date+'|'+e.value.toFixed(2)+'|'+(e.desc||'').slice(0,50); }
+
+// ---------- RHEMA PARSING ----------
+async function parseRhemaFile(file){
+  const text = await file.text();
+  let rows;
+  if (/<table/i.test(text)){
+    const doc = new DOMParser().parseFromString(text, 'text/html');
+    const table = doc.querySelector('table');
+    if (!table) throw new Error('Não encontrei nenhuma tabela no arquivo do Rhema.');
+    rows = Array.from(table.querySelectorAll('tr')).map(tr => Array.from(tr.children).map(td => td.textContent.trim()));
+  } else {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, {type:'array'});
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    rows = XLSX.utils.sheet_to_json(sheet, {header:1, raw:false});
+  }
+  let headerIdx=-1, headers=[];
+  rows.forEach((cells,i)=>{ if ((cells||[]).some(c=>/VALOR PAGAMENTO/i.test(c||''))){ headerIdx=i; headers=cells.map(c=>(c||'').trim()); } });
+  if (headerIdx===-1) throw new Error('Não encontrei o cabeçalho "VALOR PAGAMENTO" na planilha do Rhema. Confira se é o relatório de Movimentação do Caixa.');
+  const idxDesc=headers.findIndex(h=>/^DESCRI/i.test(h));
+  const idxDataPag=headers.findIndex(h=>/DATA PAGAMENTO/i.test(h));
+  const idxCaixa=headers.findIndex(h=>/^CAIXA$/i.test(h));
+  const idxValor=headers.findIndex(h=>/VALOR PAGAMENTO/i.test(h));
+  const entries=[];
+  let counter=0;
+  for (let i=headerIdx+1;i<rows.length;i++){
+    const cells=rows[i];
+    if (!cells||cells.length<headers.length) continue;
+    const dataPag=(cells[idxDataPag]||'').trim();
+    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(dataPag)) continue;
+    const caixa=(cells[idxCaixa]||'').trim();
+    const valorStr=cells[idxValor];
+    if (valorStr===undefined||valorStr==='') continue;
+    const value=parseBRLNumber(valorStr);
+    if (value===null) continue;
+    entries.push({ id:'r'+(counter++), desc:(cells[idxDesc]||'').trim(), date:dataPag, caixa, value, linkedToPag:null });
+  }
+  return entries;
+}
+
+// ---------- PAGSEGURO PDF PARSING (with bounding boxes) ----------
+const NOISE_PATTERNS = [
+  /^Extrato da conta$/i, /^Emitido em/i, /^Periodo:/i, /^Data\s+Descri/i,
+  /PagSeguro Internet S\/?A/i, /^Ag[êe]ncia/i, /^Conta\s+\d/i, /CNPJ/i, /^PagBank$/i,
+];
+
+async function parsePagSeguroPDF(file){
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+  const lineObjs = []; // {text, page, x0,x1,y0,y1}
+  const pageBounds = {}; // page -> {minX, maxX}
+
+  for (let p=1; p<=pdf.numPages; p++){
+    const page = await pdf.getPage(p);
+    const content = await page.getTextContent();
+    let lastY = null, cur = [];
+    const flush = () => {
+      if (!cur.length) return;
+      let text = cur.map(i=>i.str).join(' ').trim();
+      // Às vezes a linha de transação e a linha de "Saldo do dia" acabam grudadas
+      // no mesmo bloco de texto (mesma altura). Corta fora o "Saldo do dia ... valor"
+      // do final, senão o saldo acumulado é lido como se fosse o valor da transação.
+      text = text.replace(/\s*(?:\d{2}\/\d{2}\/\d{4}\s+)?saldo do dia.*$/i, '').trim();
+      if (text){
+        const x0 = Math.min(...cur.map(i=>i.x));
+        const x1 = Math.max(...cur.map(i=>i.x+i.w));
+        const y0 = Math.min(...cur.map(i=>i.y));
+        const y1 = Math.max(...cur.map(i=>i.y+i.h));
+        lineObjs.push({text, page:p, x0,x1,y0,y1});
+        const b = pageBounds[p] || {minX:Infinity, maxX:-Infinity};
+        b.minX = Math.min(b.minX, x0); b.maxX = Math.max(b.maxX, x1);
+        pageBounds[p] = b;
+      }
+      cur = [];
+    };
+    for (const item of content.items){
+      const tr = item.transform;
+      const x = tr[4], y = tr[5];
+      const w = item.width || 0, h = item.height || Math.abs(tr[3]) || 9;
+      if (lastY !== null && Math.abs(y - lastY) > 2) flush();
+      cur.push({str:item.str, x, y, w, h});
+      lastY = y;
+    }
+    flush();
+  }
+
+  let periodLabel = null;
+  let periodDisplay = null;
+  const periodLine = lineObjs.map(l=>l.text).find(t => /Periodo:/i.test(t));
+  if (periodLine){
+    const pm = periodLine.match(/Periodo:\s*(\d{2})\/(\d{2})\/(\d{4})\s*a\s*(\d{2})\/(\d{2})\/(\d{4})/i);
+    if (pm){
+      periodLabel = `${pm[3]}-${pm[2]}`;
+      periodDisplay = `${pm[1]}/${pm[2]}/${pm[3]} a ${pm[4]}/${pm[5]}/${pm[6]}`;
+    }
+  }
+
+  const dateRe = /^(\d{2}\/\d{2}\/\d{4})\s*/;
+  const valueRe = /(-?\s?R\$\s?[\d.]+,\d{2})\s*$/;
+
+  const rows = [];
+  let current = null;
+  for (const lo of lineObjs){
+    const raw = lo.text.trim();
+    if (!raw) continue;
+    if (NOISE_PATTERNS.some(pat => pat.test(raw))) continue;
+    if (dateRe.test(raw)){
+      if (current) rows.push(current);
+      current = { text: raw, page: lo.page, x0:lo.x0, x1:lo.x1, y0:lo.y0, y1:lo.y1 };
+    } else if (current){
+      current.text += ' ' + raw;
+      current.x0 = Math.min(current.x0, lo.x0);
+      current.x1 = Math.max(current.x1, lo.x1);
+      current.y0 = Math.min(current.y0, lo.y0);
+      current.y1 = Math.max(current.y1, lo.y1);
+    }
+  }
+  if (current) rows.push(current);
+
+  const entries = [];
+  let counter = 0;
+  for (const row of rows){
+    const dm = row.text.match(dateRe);
+    const vm = row.text.match(valueRe);
+    if (!dm || !vm) continue;
+    const date = dm[1];
+    const desc = row.text.slice(dm[0].length, row.text.length - vm[0].length).trim();
+    if (/^saldo do dia$/i.test(desc)) continue;
+    const value = parseBRLNumber(vm[1]);
+    if (value === null) continue;
+    const b = pageBounds[row.page] || {minX:row.x0, maxX:row.x1};
+    entries.push({
+      id: 'p'+(counter++), date, desc, value, page: row.page,
+      rect: { x0: b.minX-3, x1: b.maxX+3, y0: row.y0-1.5, y1: row.y1+1.5 },
+      status: 'pending', linked: []
+    });
+  }
+
+  // "Rendimento da conta" não entra lançamento a lançamento: soma tudo numa única linha no final
+  const rendimentos = entries.filter(e => /rendimento da conta/i.test(e.desc));
+  const outros = entries.filter(e => !/rendimento da conta/i.test(e.desc));
+  if (rendimentos.length){
+    const soma = rendimentos.reduce((s,e)=>s+e.value,0);
+    const dataFinal = rendimentos.reduce((max,e)=> ddmmyyyyToDate(e.date) > ddmmyyyyToDate(max) ? e.date : max, rendimentos[0].date);
+    outros.push({
+      id: 'p'+(counter++), date: dataFinal,
+      desc: `Rendimento da conta (soma de ${rendimentos.length} lançamentos do período)`,
+      value: soma, page: null, rect: null, status: 'pending', linked: []
+    });
+  }
+  return { entries: outros, periodLabel, periodDisplay };
+}
+
+// ---------- PERSISTENCE / HISTÓRICO POR MÊS ----------
+let currentPeriodLabel = null;
+let currentPeriodDisplay = null;
+
+function fileMeta(file){ return file ? (file.name+'_'+file.size) : 'none'; }
+function getStorageKey(){
+  return currentPeriodLabel ? ('bcr::' + currentPeriodLabel) : ('bcr::' + fileMeta(fileRhema.files[0]) + '::' + fileMeta(filePag.files[0]));
+}
+
+function getHistoryIndex(){
+  try{ return JSON.parse(localStorage.getItem('bcr::index') || '[]'); }catch(e){ return []; }
+}
+function setHistoryIndex(idx){
+  try{ localStorage.setItem('bcr::index', JSON.stringify(idx)); }catch(e){ /* ignore */ }
+}
+function updateHistoryIndex(key, meta){
+  let idx = getHistoryIndex().filter(e => e.key !== key);
+  idx.push({ key, ...meta });
+  idx.sort((a,b) => a.key < b.key ? 1 : -1);
+  setHistoryIndex(idx);
+  renderHistory();
+}
+async function removeFromHistory(key){
+  if (!confirm('Remover este mês do histórico salvo neste navegador?')) return;
+  try{ localStorage.removeItem(key); }catch(e){}
+  setHistoryIndex(getHistoryIndex().filter(e => e.key !== key));
+  if (cloudUser){
+    const {error} = await db.from('conciliations').delete().eq('user_id',cloudUser.id).eq('period_key',key);
+    if (error) document.getElementById('cloudState').textContent = 'Não foi possível remover da nuvem: ' + error.message;
+    await fetchCloudHistory();
+  }
+  renderHistory();
+}
+function renderHistory(){
+  const box = document.getElementById('historyWrap');
+  if (!box) return;
+  const localIdx = getHistoryIndex();
+  const cloudByKey = Object.fromEntries(cloudHistory.map(e => [e.period_key, e]));
+  const idx = localIdx.map(e => ({...e, source: cloudByKey[e.key] ? 'Nuvem + navegador' : 'Navegador'}));
+  cloudHistory.forEach(e => {
+    if (!idx.some(i => i.key === e.period_key)) idx.push({
+      key:e.period_key, periodDisplay:e.period_display, found:e.found_count,
+      missing:e.missing_count, pending:e.pending_count, savedAt:e.updated_at, source:'Nuvem'
+    });
+  });
+  idx.sort((a,b) => new Date(b.savedAt)-new Date(a.savedAt));
+  if (!idx.length){ box.innerHTML = '<p class="empty-note">Nenhuma conciliação salva ainda.</p>'; return; }
+  box.innerHTML = `<table><thead><tr><th>Período</th><th>Validados</th><th>Falta lançar</th><th>Pendentes</th><th>Salvo em</th><th></th></tr></thead><tbody>
+    ${idx.map(e => `<tr>
+      <td>${e.periodDisplay || e.key.replace('bcr::','')}<div class="linked-desc">${e.source}</div></td>
+      <td class="val pos">${e.found}</td>
+      <td class="val neg">${e.missing}</td>
+      <td>${e.pending}</td>
+      <td class="date">${new Date(e.savedAt).toLocaleDateString('pt-BR')}</td>
+      <td><div class="row-actions">
+        <button onclick="downloadHistoryEntry('${e.key}')">Baixar .json</button>
+        <button class="danger" onclick="removeFromHistory('${e.key}')">Remover</button>
+      </div></td>
+    </tr>`).join('')}
+  </tbody></table>`;
+}
+function downloadHistoryEntry(key){
+  const cloud = cloudHistory.find(e => e.period_key === key);
+  const raw = localStorage.getItem(key) || (cloud ? JSON.stringify(cloud.payload, null, 2) : null);
+  if (!raw) return;
+  const blob = new Blob([raw], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = key.replace('bcr::','bater-caixa-') + '.json';
+  a.click();
+}
+
+function buildProgressPayload(){
+  const map = {};
+  pag.forEach(p => {
+    map[fp(p)] = { status: p.status, linked: p.linked.map(id => fp(rhema.find(r=>r.id===id))) };
+  });
+  const snapshot = [...pag].sort((a,b)=>ddmmyyyyToDate(a.date)-ddmmyyyyToDate(b.date)).map(p => ({
+    date: p.date, desc: p.desc, value: p.value, status: p.status,
+    linkedDescs: p.linked.map(id => rhema.find(r=>r.id===id).desc)
+  }));
+  const found = pag.filter(p=>p.status==='found').length;
+  const missing = pag.filter(p=>p.status==='missing').length;
+  const pending = pag.filter(p=>p.status==='pending').length;
+  return {
+    savedAt: new Date().toISOString(),
+    periodLabel: currentPeriodLabel, periodDisplay: currentPeriodDisplay,
+    found, missing, pending, total: pag.length, map, snapshot
+  };
+}
+
+function saveProgress(){
+  if (!storageKey) return;
+  const payload = buildProgressPayload();
+  try{
+    localStorage.setItem(storageKey, JSON.stringify(payload));
+    document.getElementById('savedHint').textContent = (cloudUser ? 'Salvando na nuvem e neste navegador' : 'Salvo neste navegador') + (currentPeriodDisplay ? ' — ' + currentPeriodDisplay : '') + '.';
+    updateHistoryIndex(storageKey, { periodLabel: currentPeriodLabel, periodDisplay: currentPeriodDisplay, savedAt: payload.savedAt, found:payload.found, missing:payload.missing, pending:payload.pending, total: pag.length });
+    queueCloudSave(payload);
+  }catch(e){
+    document.getElementById('savedHint').textContent = 'Não consegui salvar localmente (mas dá pra exportar).';
+  }
+}
+
+function applyProgressMap(map){
+  const rhemaByFp = {};
+  rhema.forEach(r => { rhemaByFp[fp(r)] = r.id; });
+  pag.forEach(p => {
+    const rec = map[fp(p)];
+    if (!rec) return;
+    p.status = rec.status;
+    p.linked = (rec.linked||[]).map(f => rhemaByFp[f]).filter(Boolean);
+    p.linked.forEach(rid => { const r = rhema.find(x=>x.id===rid); if (r) r.linkedToPag = p.id; });
+  });
+}
+
+async function loadProgress(){
+  storageKey = getStorageKey();
+  try{
+    let raw = localStorage.getItem(storageKey);
+    if (cloudUser){
+      const {data, error} = await db.from('conciliations').select('payload,updated_at').eq('user_id', cloudUser.id).eq('period_key', storageKey).maybeSingle();
+      if (!error && data){
+        raw = JSON.stringify(data.payload);
+        localStorage.setItem(storageKey, raw);
+      }
+    }
+    if (raw){
+      const payload = JSON.parse(raw);
+      applyProgressMap(payload.map || {});
+      document.getElementById('savedHint').textContent = 'Progresso restaurado (salvo em ' + new Date(payload.savedAt).toLocaleString('pt-BR') + ').';
+    } else {
+      document.getElementById('savedHint').textContent = 'Progresso será salvo automaticamente neste navegador.';
+    }
+  }catch(e){ /* ignore */ }
+}
+
+function queueCloudSave(payload){
+  if (!cloudUser || !storageKey) return;
+  clearTimeout(cloudSaveTimer);
+  cloudSaveTimer = setTimeout(async ()=>{
+    const row = {
+      user_id: cloudUser.id, period_key:storageKey,
+      period_label:currentPeriodLabel, period_display:currentPeriodDisplay,
+      found_count:payload.found, missing_count:payload.missing,
+      pending_count:payload.pending, total_count:payload.total,
+      status:payload.pending === 0 ? 'concluida' : 'em_andamento',
+      payload, updated_at:new Date().toISOString()
+    };
+    const {error} = await db.from('conciliations').upsert(row, {onConflict:'user_id,period_key'});
+    const state = document.getElementById('cloudState');
+    if (error){
+      state.textContent = 'Não foi possível sincronizar: ' + error.message;
+      return;
+    }
+    state.textContent = 'Sincronizado com segurança às ' + new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    await fetchCloudHistory();
+  }, 500);
+}
+
+async function fetchCloudHistory(){
+  if (!cloudUser){ cloudHistory=[]; renderHistory(); return; }
+  const {data, error} = await db.from('conciliations')
+    .select('period_key,period_display,found_count,missing_count,pending_count,total_count,status,payload,updated_at')
+    .eq('user_id', cloudUser.id).order('updated_at',{ascending:false});
+  if (!error) cloudHistory = data || [];
+  renderHistory();
+}
+
+async function updateAuthUI(session){
+  cloudUser = session?.user || null;
+  document.getElementById('authForm').style.display = cloudUser ? 'none' : 'flex';
+  document.getElementById('userPanel').style.display = cloudUser ? 'flex' : 'none';
+  document.getElementById('userEmail').textContent = cloudUser?.email || '';
+  document.getElementById('cloudState').textContent = cloudUser ? 'Conectado. O histórico será sincronizado automaticamente.' : 'Entre para ativar a sincronização. O salvamento local continua funcionando.';
+  await fetchCloudHistory();
+}
+
+async function initAuth(){
+  const {data} = await db.auth.getSession();
+  await updateAuthUI(data.session);
+  db.auth.onAuthStateChange((_event, session)=> setTimeout(()=>updateAuthUI(session),0));
+}
+
+document.getElementById('btnLogin').addEventListener('click', async ()=>{
+  const email=document.getElementById('authEmail').value.trim();
+  const password=document.getElementById('authPassword').value;
+  const {error}=await db.auth.signInWithPassword({email,password});
+  if(error) document.getElementById('cloudState').textContent='Não foi possível entrar: '+error.message;
+});
+document.getElementById('btnSignup').addEventListener('click', async ()=>{
+  const email=document.getElementById('authEmail').value.trim();
+  const password=document.getElementById('authPassword').value;
+  if(!email || password.length<6){ document.getElementById('cloudState').textContent='Informe um e-mail e uma senha com pelo menos 6 caracteres.'; return; }
+  const {data,error}=await db.auth.signUp({email,password});
+  document.getElementById('cloudState').textContent=error ? 'Não foi possível criar: '+error.message : (data.session ? 'Acesso criado e conectado.' : 'Acesso criado. Confirme o e-mail para entrar.');
+});
+document.getElementById('btnLogout').addEventListener('click', ()=>db.auth.signOut());
+
+// ---------- LINK PANEL ----------
+function openLinkPanel(pagId){
+  linkingPagId = pagId;
+  selectedRhemaIds = new Set();
+  const p = pag.find(x=>x.id===pagId);
+  p.linked.forEach(id=>selectedRhemaIds.add(id));
+  document.getElementById('linkTarget').innerHTML =
+    `<strong>${p.date}</strong> — ${p.desc} — <strong>${fmtBRL(p.value)}</strong>`;
+  document.getElementById('linkSearch').value = '';
+  renderCandidates('');
+  document.getElementById('overlay-bg').style.display = 'block';
+  document.getElementById('linkPanel').style.display = 'block';
+}
+function closeLinkPanel(){
+  document.getElementById('overlay-bg').style.display = 'none';
+  document.getElementById('linkPanel').style.display = 'none';
+  linkingPagId = null;
+}
+function renderCandidates(filterText){
+  const p = pag.find(x=>x.id===linkingPagId);
+  const q = filterText.trim().toLowerCase();
+  let list = rhema.slice();
+  list.sort((a,b) => {
+    const av = Math.abs(a.value - p.value), bv = Math.abs(b.value - p.value);
+    if (av !== bv) return av - bv;
+    return Math.abs(dateDiffDays(a.date,p.date)) - Math.abs(dateDiffDays(b.date,p.date));
+  });
+  if (q) list = list.filter(r => r.desc.toLowerCase().includes(q));
+  else list = list.slice(0, 60);
+
+  const wrap = document.getElementById('candList');
+  wrap.innerHTML = list.map(r => {
+    const isUsedElsewhere = r.linkedToPag && r.linkedToPag !== linkingPagId;
+    const checked = selectedRhemaIds.has(r.id) ? 'checked' : '';
+    return `<label class="cand-row ${isUsedElsewhere?'used':''}">
+      <input type="checkbox" data-id="${r.id}" ${checked} ${isUsedElsewhere?'disabled':''}>
+      <span class="cdate">${r.date}</span>
+      <span class="cdesc">${r.desc}${isUsedElsewhere?' <em>(já vinculado a outro lançamento)</em>':''}</span>
+      <span class="cval">${fmtBRL(r.value)}</span>
+    </label>`;
+  }).join('') || '<p style="padding:14px;color:var(--ink-soft);font-size:13px;">Nenhum resultado.</p>';
+
+  wrap.querySelectorAll('input[type=checkbox]').forEach(cb=>{
+    cb.addEventListener('change', ()=>{
+      if (cb.checked) selectedRhemaIds.add(cb.dataset.id); else selectedRhemaIds.delete(cb.dataset.id);
+      updateSumLine();
+    });
+  });
+  updateSumLine();
+}
+function updateSumLine(){
+  const p = pag.find(x=>x.id===linkingPagId);
+  const sum = [...selectedRhemaIds].reduce((s,id)=> s + rhema.find(r=>r.id===id).value, 0);
+  document.getElementById('sumSelected').textContent = fmtBRL(sum);
+  const statusEl = document.getElementById('sumStatus');
+  if (selectedRhemaIds.size === 0){
+    statusEl.textContent = ''; statusEl.className = '';
+  } else if (Math.abs(sum - p.value) < 0.005){
+    statusEl.textContent = '✓ bate com o extrato'; statusEl.className = 'match';
+  } else {
+    statusEl.textContent = 'diferente do extrato (' + fmtBRL(p.value) + ')'; statusEl.className = 'nomatch';
+  }
+  document.getElementById('btnConfirmLink').disabled = selectedRhemaIds.size === 0;
+}
+
+document.getElementById('linkSearch').addEventListener('input', (e)=> renderCandidates(e.target.value));
+document.getElementById('btnCancelLink').addEventListener('click', closeLinkPanel);
+document.getElementById('overlay-bg').addEventListener('click', closeLinkPanel);
+document.getElementById('btnConfirmLink').addEventListener('click', ()=>{
+  const p = pag.find(x=>x.id===linkingPagId);
+  p.linked.forEach(oldId => { const r = rhema.find(x=>x.id===oldId); if (r) r.linkedToPag = null; });
+  p.linked = [...selectedRhemaIds];
+  p.linked.forEach(id => { rhema.find(r=>r.id===id).linkedToPag = p.id; });
+  p.status = 'found';
+  closeLinkPanel();
+  saveProgress();
+  renderAll();
+});
+
+function markMissing(pagId){
+  const p = pag.find(x=>x.id===pagId);
+  p.linked.forEach(oldId => { const r = rhema.find(x=>x.id===oldId); if (r) r.linkedToPag = null; });
+  p.linked = [];
+  p.status = 'missing';
+  saveProgress();
+  renderAll();
+}
+function undoStatus(pagId){
+  const p = pag.find(x=>x.id===pagId);
+  p.linked.forEach(oldId => { const r = rhema.find(x=>x.id===oldId); if (r) r.linkedToPag = null; });
+  p.linked = [];
+  p.status = 'pending';
+  saveProgress();
+  renderAll();
+}
+
+// ---------- RENDER ----------
+function statusLabel(s){ return s==='found' ? 'Validado' : s==='missing' ? 'Falta lançar' : 'Pendente'; }
+
+function renderSummary(){
+  const found = pag.filter(p=>p.status==='found');
+  const missing = pag.filter(p=>p.status==='missing');
+  const pending = pag.filter(p=>p.status==='pending');
+  const sumMissing = missing.reduce((s,p)=>s+p.value,0);
+  document.getElementById('summaryCards').innerHTML = `
+    <div class="card gray"><div class="n">${pending.length}</div><div class="l">Pendentes de revisão</div></div>
+    <div class="card teal"><div class="n">${found.length}</div><div class="l">Validados</div></div>
+    <div class="card rose"><div class="n">${missing.length}</div><div class="l">Falta lançar (${fmtBRL(sumMissing)})</div></div>
+    <div class="card"><div class="n">${pag.length}</div><div class="l">Total no extrato</div></div>
+  `;
+  document.getElementById('progressSub').textContent = `${found.length + missing.length} de ${pag.length} revisados`;
+}
+
+function renderPagTable(){
+  const sorted = [...pag].sort((a,b)=>ddmmyyyyToDate(a.date)-ddmmyyyyToDate(b.date));
+  const rowsHtml = sorted.map(p=>{
+    const linkedDesc = p.linked.length
+      ? '<div class="linked-desc">↳ ' + p.linked.map(id=>rhema.find(r=>r.id===id).desc).join(' + ') + '</div>'
+      : '';
+    const rowClass = p.status==='found' ? 'row-found' : p.status==='missing' ? 'row-missing' : '';
+    return `<tr class="${rowClass}" data-pagid="${p.id}">
+      <td class="date">${p.date}</td>
+      <td>${p.desc}${linkedDesc}</td>
+      <td class="val ${p.value<0?'neg':'pos'}">${fmtBRL(p.value)}</td>
+      <td><span class="pill ${p.status}">${statusLabel(p.status)}</span></td>
+      <td>
+        <div class="row-actions">
+          <button class="primary" onclick="openLinkPanel('${p.id}')">Vincular</button>
+          <button class="danger" onclick="markMissing('${p.id}')">Falta lançar</button>
+          ${p.status!=='pending' ? `<button onclick="undoStatus('${p.id}')">Desfazer</button>` : ''}
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+  document.getElementById('pagWrap').innerHTML = `<table>
+    <thead><tr><th>Data</th><th>Descrição</th><th>Valor</th><th>Status</th><th>Ações</th></tr></thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>`;
+}
+
+function renderRhemaTable(){
+  const sorted = [...rhema].sort((a,b)=>ddmmyyyyToDate(a.date)-ddmmyyyyToDate(b.date));
+  const linkedCount = rhema.filter(r=>r.linkedToPag).length;
+  document.getElementById('rhemaSummary').textContent = `Ver lançamentos "PAGSEGURO" do Rhema (${linkedCount} de ${rhema.length} já vinculados)`;
+  const rowsHtml = sorted.map(r=>{
+    const rowClass = r.linkedToPag ? 'row-found' : '';
+    return `<tr class="${rowClass}">
+      <td class="date">${r.date}</td>
+      <td>${r.desc}</td>
+      <td class="val ${r.value<0?'neg':'pos'}">${fmtBRL(r.value)}</td>
+      <td><span class="pill ${r.linkedToPag?'found':'pending'}">${r.linkedToPag?'Vinculado':'Sem vínculo'}</span></td>
+    </tr>`;
+  }).join('');
+  document.getElementById('rhemaWrap').innerHTML = `<table>
+    <thead><tr><th>Data pagamento</th><th>Descrição</th><th>Valor</th><th>Status</th></tr></thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>`;
+}
+
+async function renderPdfPages(){
+  if (!pagPdfFile) return;
+  const container = document.getElementById('pdfPages');
+  container.innerHTML = '<p class="empty-note">Carregando páginas do PDF...</p>';
+  const buf = await pagPdfFile.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+  const scale = 1.4;
+  container.innerHTML = '';
+  for (let p=1; p<=pdf.numPages; p++){
+    const page = await pdf.getPage(p);
+    const rawViewport = page.getViewport({scale:1});
+    const viewport = page.getViewport({scale});
+    const canvas = document.createElement('canvas');
+    canvas.width = viewport.width; canvas.height = viewport.height;
+    const ctx = canvas.getContext('2d');
+    await page.render({canvasContext: ctx, viewport}).promise;
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'pdf-page';
+    wrapper.style.width = viewport.width+'px';
+    wrapper.style.height = viewport.height+'px';
+    wrapper.appendChild(canvas);
+
+    pag.filter(row => row.page === p).forEach(row => {
+      const div = document.createElement('div');
+      div.className = 'pdf-highlight status-' + row.status;
+      const top = (rawViewport.height - row.rect.y1) * scale;
+      const left = row.rect.x0 * scale;
+      const width = (row.rect.x1 - row.rect.x0) * scale;
+      const height = (row.rect.y1 - row.rect.y0) * scale;
+      div.style.top = top+'px'; div.style.left = left+'px';
+      div.style.width = width+'px'; div.style.height = height+'px';
+      div.title = row.desc + ' — ' + fmtBRL(row.value);
+      div.addEventListener('click', ()=> openLinkPanel(row.id));
+      wrapper.appendChild(div);
+    });
+
+    container.appendChild(wrapper);
+  }
+}
+
+function renderAll(){
+  renderSummary();
+  renderPagTable();
+  renderRhemaTable();
+  renderPdfHighlightsOnly();
+}
+function renderPdfHighlightsOnly(){
+  document.querySelectorAll('.pdf-highlight').forEach(div => {
+    // handled by re-render below when needed; simplest: re-render full pdf pages is heavy, so just update classes
+  });
+  document.querySelectorAll('.pdf-page').forEach((wrapper, pageIdx) => {
+    const pageNum = pageIdx + 1;
+    const rows = pag.filter(r => r.page === pageNum);
+    const highlights = wrapper.querySelectorAll('.pdf-highlight');
+    highlights.forEach((div, i) => {
+      const row = rows[i];
+      if (row) div.className = 'pdf-highlight status-' + row.status;
+    });
+  });
+}
+
+// ---------- WIRING ----------
+fileRhema.addEventListener('change', async ()=>{
+  clearErr(); statusRhema.className='status'; statusRhema.textContent='Lendo...';
+  try{
+    rhema = (await parseRhemaFile(fileRhema.files[0])).filter(e => /PAGSEGURO/i.test(e.caixa));
+    document.getElementById('dropRhema').classList.add('filled');
+    statusRhema.textContent = `${rhema.length} lançamentos no caixa PAGSEGURO`;
+  }catch(err){
+    rhema=[]; statusRhema.className='status err'; statusRhema.textContent='Erro: '+err.message;
+  }
+  maybeInit();
+});
+
+filePag.addEventListener('change', async ()=>{
+  clearErr(); statusPag.className='status'; statusPag.textContent='Lendo PDF...';
+  try{
+    pagPdfFile = filePag.files[0];
+    const parsed = await parsePagSeguroPDF(pagPdfFile);
+    pag = parsed.entries;
+    currentPeriodLabel = parsed.periodLabel;
+    currentPeriodDisplay = parsed.periodDisplay;
+    document.getElementById('dropPag').classList.add('filled');
+    statusPag.textContent = `${pag.length} lançamentos lidos do extrato` + (parsed.periodDisplay ? ` · período ${parsed.periodDisplay}` : '');
+  }catch(err){
+    pag=[]; pagPdfFile=null; statusPag.className='status err'; statusPag.textContent='Erro: '+err.message;
+  }
+  maybeInit();
+});
+
+async function maybeInit(){
+  if (rhema.length && pag.length){
+    clearErr();
+    await loadProgress();
+    document.getElementById('results').style.display = 'block';
+    renderSummary(); renderPagTable(); renderRhemaTable();
+    await renderPdfPages();
+    document.getElementById('results').scrollIntoView({behavior:'smooth'});
+  }
+}
+
+document.getElementById('btnExport').addEventListener('click', ()=>{
+  const map = {};
+  pag.forEach(p => { map[fp(p)] = { status: p.status, linked: p.linked.map(id => fp(rhema.find(r=>r.id===id))) }; });
+  const payload = { savedAt: new Date().toISOString(), map };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'progresso-bater-caixa.json';
+  a.click();
+});
+document.getElementById('btnImport').addEventListener('change', async (e)=>{
+  const file = e.target.files[0];
+  if (!file) return;
+  try{
+    const text = await file.text();
+    const payload = JSON.parse(text);
+    applyProgressMap(payload.map || {});
+    saveProgress();
+    renderAll();
+  }catch(err){ showErr('Não consegui importar o progresso: ' + err.message); }
+});
+renderHistory();
+initAuth();
+
+document.getElementById('btnReset').addEventListener('click', ()=>{
+  if (!confirm('Limpar toda a validação feita até agora?')) return;
+  pag.forEach(p=>{ p.status='pending'; p.linked=[]; });
+  rhema.forEach(r=>{ r.linkedToPag=null; });
+  saveProgress();
+  renderAll();
+});
+</script>
+</body>
+</html>
